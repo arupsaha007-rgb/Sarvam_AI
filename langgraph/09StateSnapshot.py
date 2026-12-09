@@ -1,3 +1,5 @@
+# Inspect checkpoint snapshots after running conversations on two independent threads.
+
 from langgraph.graph import StateGraph, START, END, MessagesState
 from langchain_openai.chat_models import ChatOpenAI
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, RemoveMessage
@@ -9,11 +11,14 @@ from langchain_sarvam import ChatSarvam
 
 from dotenv import load_dotenv
 # Our favorite first step! Crew was doing this for us, by the way.
+# Load API credentials and settings from .env before constructing clients.
 load_dotenv(override=True)
 
+# MessagesState merges message updates; summary is a separate field replaced on each update.
 class State(MessagesState):
     summary: str
 
+# Demonstrate reading a missing summary with an empty-string default before the first turn.
 test_state = State()
 
 print(test_state.get("summary", ""))
@@ -37,6 +42,7 @@ chat = ChatOllama(
     temperature=0.7
 )
 
+# Read a question from the terminal and return the new conversation messages.
 def ask_question(state: MessagesState) -> MessagesState:
     
     print(f"\n-------> ENTERING ask_question:")
@@ -48,6 +54,7 @@ def ask_question(state: MessagesState) -> MessagesState:
     
     return MessagesState(messages = [AIMessage(question), HumanMessage(input())])
 
+# Prepend the saved summary to the remaining messages so the model retains earlier context.
 def chatbot(state: State) -> State:
     
     print(f"\n-------> ENTERING chatbot:")
@@ -79,6 +86,7 @@ def chatbot(state: State) -> State:
 #     return State(messages = [AIMessage(question), HumanMessage(input())])
 
 
+# Merge the current conversation into the running summary, then remove the original messages.
 def summarize_and_delete_messages(state: State) -> State:
     print(f"\n-------> ENTERING summarize_and_delete_messages:")
     
@@ -103,6 +111,7 @@ New Conversation:
     
     summary = chat.invoke([HumanMessage(summary_instructions)])
     
+    # Delete all current messages by ID after saving their content in the summary.
     remove_messages = [RemoveMessage(id = i.id) for i in state["messages"][:]]
     
     return State(messages = remove_messages, summary = summary.content)
@@ -116,6 +125,7 @@ New Conversation:
 
 
 
+# Create the graph builder with the schema used to merge node updates.
 graph = StateGraph(State)
 
 graph.add_node("ask_question", ask_question)
@@ -133,11 +143,15 @@ graph.add_edge("summarize_and_delete_messages", END)
 
 # graph_compiled.invoke(State(messages = []))
 
+# Checkpoints live in this Python process and are lost when it exits.
 checkpointer = InMemorySaver()
+# Compile with the checkpointer so later invocations can restore thread state.
 graph_compiled = graph.compile(checkpointer)
 
 print(graph_compiled.get_graph().draw_ascii())
+# Reusing this thread ID resumes its saved state; a different ID selects a separate conversation.
 config1 = {"configurable": {"thread_id": "1"}}
+# Reusing this thread ID resumes its saved state; a different ID selects a separate conversation.
 config2 = {"configurable": {"thread_id": "2"}}
 graph_compiled.invoke(State(), config1)
 
@@ -157,11 +171,13 @@ graph_compiled.invoke(State(), config2)
 print("-------------------------------------------------------------------------------")
 print("State Snapshot!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
 print("-------------------------------------------------------------------------------")
+# Checkpoint history is returned newest first and includes state values and execution metadata.
 graph_states = [i for i in graph_compiled.get_state_history(config1)]
 
 print(f"graph_states ::: {graph_states}")
 
 
+# Reverse the snapshot list to display the conversation from the earliest checkpoint onward.
 for i in graph_states[::-1]:
     print(f'''
 Messages: {i.values["messages"]}

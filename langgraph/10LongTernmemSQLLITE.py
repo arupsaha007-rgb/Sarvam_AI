@@ -1,3 +1,5 @@
+# Persist graph checkpoints in SQLite so a thread can be restored across process restarts.
+
 from langgraph.graph import StateGraph, START, END, MessagesState
 from langchain_openai.chat_models import ChatOpenAI
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, RemoveMessage
@@ -11,11 +13,14 @@ from langchain_sarvam import ChatSarvam
 
 from dotenv import load_dotenv
 # Our favorite first step! Crew was doing this for us, by the way.
+# Load API credentials and settings from .env before constructing clients.
 load_dotenv(override=True)
 
+# MessagesState merges message updates; summary is a separate field replaced on each update.
 class State(MessagesState):
     summary: str
 
+# Demonstrate reading a missing summary with an empty-string default before the first turn.
 test_state = State()
 
 print(test_state.get("summary", ""))
@@ -39,6 +44,7 @@ chat = ChatOllama(
     temperature=0.7
 )
 
+# Read a question from the terminal and return the new conversation messages.
 def ask_question(state: MessagesState) -> MessagesState:
     
     print(f"\n-------> ENTERING ask_question:")
@@ -50,6 +56,7 @@ def ask_question(state: MessagesState) -> MessagesState:
     
     return MessagesState(messages = [AIMessage(question), HumanMessage(input())])
 
+# Prepend the saved summary to the remaining messages so the model retains earlier context.
 def chatbot(state: State) -> State:
     
     print(f"\n-------> ENTERING chatbot:")
@@ -81,6 +88,7 @@ def chatbot(state: State) -> State:
 #     return State(messages = [AIMessage(question), HumanMessage(input())])
 
 
+# Merge the current conversation into the running summary, then remove the original messages.
 def summarize_and_delete_messages(state: State) -> State:
     print(f"\n-------> ENTERING summarize_and_delete_messages:")
     
@@ -105,6 +113,7 @@ New Conversation:
     
     summary = chat.invoke([HumanMessage(summary_instructions)])
     
+    # Delete all current messages by ID after saving their content in the summary.
     remove_messages = [RemoveMessage(id = i.id) for i in state["messages"][:]]
     
     return State(messages = remove_messages, summary = summary.content)
@@ -118,6 +127,7 @@ New Conversation:
 
 
 
+# Create the graph builder with the schema used to merge node updates.
 graph = StateGraph(State)
 
 graph.add_node("ask_question", ask_question)
@@ -135,12 +145,16 @@ graph.add_edge("summarize_and_delete_messages", END)
 
 # graph_compiled.invoke(State(messages = []))
 
+# The SQLite parent directory must already exist; this path stores checkpoints on disk.
 db_path = "C:/SQLLITE_DB/langgraph.db"
 con = sqlite3.connect(database = db_path, check_same_thread = False)
+# Store checkpoint state through the open SQLite connection.
 checkpointer = SqliteSaver(con)
+# Compile with the checkpointer so later invocations can restore thread state.
 graph_compiled = graph.compile(checkpointer)
 
 print(graph_compiled.get_graph().draw_ascii())
+# Reusing this thread ID resumes its saved state; a different ID selects a separate conversation.
 config1 = {"configurable": {"thread_id": "1"}}
 # config2 = {"configurable": {"thread_id": "2"}}
 graph_compiled.invoke(State(), config1)
@@ -149,6 +163,7 @@ print("-------------------------------------------------------------------------
 print("Again!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!")
 print("-------------------------------------------------------------------------------")
 
+# Continue invoking the same saved thread until the user chooses N or NO.
 while True:
     option = input("Do you want to continue (Y/N):")
     
