@@ -37,7 +37,9 @@ print("Non chain way : dog")
 print(chat_result.content)
 print(response_parsed)
 print("---------------------------------------------------------")
-# This creates a chain 
+
+
+# This creates a chain (lcel)
 chain = chat_template | llm | list_output_parser
 
 response = chain.invoke({'pet':'dog'})

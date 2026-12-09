@@ -91,7 +91,7 @@ def run_python(code):
     globals = {"__builtins__": __builtins__}
     exec(code, globals)
 
-print(run_python(pi))
+# print(run_python(pi))
 
 port(openai, OPENAI_MODEL, pi)
 print(f"OPENAI used model::{OPENAI_MODEL}")
@@ -100,6 +100,8 @@ print(f"SARVAM used model::{SARVAM_MODEL}")
 
 # Few java files will be created like maingpt-5-nano.java in above folder
 # Record the execution time for python code like "Execution Time: "
+# Result: 3.141592656089
+# Execution Time: 57.564049 seconds
 # Copy the created Java code to https://onecompiler.com/java or any online compiler
 # Record the time for execution.
 # Compare the time between models and decide which is the better model.

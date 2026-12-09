@@ -48,7 +48,7 @@ chain_parallel = RunnableParallel({'books':chain_books, 'projects':chain_project
 print(chain_parallel.get_graph().print_ascii())
 # print("------------------------------------------------------------------------------")
 # print("------------------------------------------------------------------------------")
-# print(chain_parallel.invoke({'programming language':'Python'}))
+print(chain_parallel.invoke({'programming language':'Python'}))
 import time
 
 print("------------------------------------------------------------------------------")
